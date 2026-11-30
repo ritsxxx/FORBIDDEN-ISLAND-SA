@@ -40,13 +40,13 @@ def move_engineer(player, direction, island):
     col = player["position"][1]
 
     # 移動方向
-    if direction == "w":
+    if direction == "n":
         row -= 1
     elif direction == "s":
         row += 1
-    elif direction == "a":
+    elif direction == "w":
         col -= 1
-    elif direction == "d":
+    elif direction == "e":
         col += 1
     else:
         print("入力が正しくありません")
