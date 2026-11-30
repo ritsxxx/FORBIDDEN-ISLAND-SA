@@ -131,17 +131,25 @@ def keep_open():
 def _player_positions(players):
     """
     players を [("engineer", (行, 列)), ("pilot", (行, 列))] にそろえる。
-    次のどちらの形でも受け付ける(結合時のズレ対策)。
-      ・辞書  : {"engineer": [行, 列], "pilot": [行, 列]}
-      ・リスト: [[行, 列], [行, 列]]  (0番目=エンジニア, 1番目=パイロット)
+    次のどの形でも受け付ける(結合時のズレ対策)。
+      ・辞書        : {"engineer": [行, 列], "pilot": [行, 列]}
+      ・位置リスト  : [[行, 列], [行, 列]]  (0番目=エンジニア, 1番目=パイロット)
+      ・辞書リスト  : [{"name": ..., "role": "engineer", "position": [行, 列]}, ...]
     """
     if players is None:
         return []
     if isinstance(players, dict):
-        items = players.items()
-    else:
-        items = zip(["engineer", "pilot"], players)
-    return [(name, (pos[0], pos[1])) for name, pos in items]
+        return [(name, (pos[0], pos[1])) for name, pos in players.items()]
+
+    result = []
+    for default_name, p in zip(["engineer", "pilot"], players):
+        if isinstance(p, dict):
+            role = p.get("role", default_name)
+            pos = p.get("position", [0, 0])
+            result.append((role, (pos[0], pos[1])))
+        else:
+            result.append((default_name, (p[0], p[1])))
+    return result
 
 
 def _type_name(t):
@@ -156,7 +164,7 @@ def _treasure_positions(treasures):
     treasures を [(種類名, 行, 列), ...] にそろえる。
     次のどちらの形でも受け付ける。
       ・辞書  : {"fire": [[行,列], [行,列]], ...}   ← 基本の形
-      ・リスト: [[行, 列, 種類], ...]  /  [[行, 列], ...](種類なし=灰色)
+      ・リスト: [[行, 列, 種類], ...]  /  [[行, 列], ...]
     """
     result = []
     if not treasures:
@@ -166,11 +174,12 @@ def _treasure_positions(treasures):
             for pos in positions:
                 result.append((_type_name(name), pos[0], pos[1]))
     else:
-        for item in treasures:
+        for idx, item in enumerate(treasures):
             if len(item) >= 3:
                 result.append((_type_name(item[2]), item[0], item[1]))
             else:
-                result.append((None, item[0], item[1]))
+                name = TREASURE_TYPES[idx % len(TREASURE_TYPES)]
+                result.append((name, item[0], item[1]))
     return result
 
 
@@ -244,7 +253,7 @@ def _draw_info(message):
 
 
 # ---------- 他の担当者が呼ぶ関数 ----------
-def draw_map(island, players=None, treasures=None, exit_pos=None, message=None):
+def show_map(island, players=None, treasures=None, exit_pos=None, message=None):
     """
     マップをウィンドウに描画する(描いたらすぐ戻る)。
 
@@ -276,6 +285,17 @@ def draw_map(island, players=None, treasures=None, exit_pos=None, message=None):
     except tk.TclError:
         # ウィンドウが閉じられていた場合は何もしない
         close_window()
+
+
+# ---------- 別名・互換用定義 ----------
+create_map = create_island
+draw_map = show_map
+
+# map.py から間違えて create_players が import されても動くように対応
+try:
+    from player import create_players
+except ImportError:
+    pass
 
 
 # ---------- 単体テスト(python map.py で実行すると動作確認できる) ----------
