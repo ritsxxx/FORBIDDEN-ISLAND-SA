@@ -90,8 +90,8 @@ def check_game():
 def input_position():
 
     try:
-        row = int(input("行（1～4）：")) - 1
-        col = int(input("列（1～4）：")) - 1
+        row = int(input("行（0～3）：")) - 1
+        col = int(input("列（0～3）：")) - 1
 
         return row, col
 
