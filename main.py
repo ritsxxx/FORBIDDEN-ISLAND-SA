@@ -24,26 +24,22 @@
 # ・プレイヤーがいるマスが沈没する
 # ・未回収の財宝があるマスが沈没する
 
-from map import create_map, create_players, create_treasures
-
-
-from map import create_map, create_players, create_treasures
-from map import show_map, SIZE, SUNK
-
-from player import move_engineer, move_pilot
-
+from map import create_map, show_map, keep_open, SIZE, SUNK
+from player import create_players, move_engineer, move_pilot, start_turn
 from flood import flood_island, repair_tile
-
-from treasure import collect_treasure
+from treasure import create_treasures, collect_treasure
 
 
 # ゲームの初期設定
 island = create_map()
 players = create_players()
-treasures = create_treasures()
 
 # 脱出口の位置
 exit_position = [1, 2]
+
+# 財宝の配置
+treasures = create_treasures(exit_position, players)
+
 
 # 財宝の数
 collected = 0
@@ -114,6 +110,9 @@ while True:
 
     # プレイヤーを交代
     player = players[turn]
+
+    # プレイヤーの行動回数・状態を初期化
+    start_turn(player)
 
     # 1ターンの行動回数
     actions = 0
@@ -195,6 +194,9 @@ while True:
         # 成功した行動だけ回数を消費
         if success:
             actions = actions + 1
+            # 移動以外の行動（修復・回収）でもプレイヤーのアクション数を同期
+            if command != "1":
+                player["actions"] = player["actions"] - 1
 
         # 勝敗を確認
         result = check_game()
@@ -236,4 +238,6 @@ while True:
 
 
 print("\nゲームを終了します")
+keep_open()
+
 
