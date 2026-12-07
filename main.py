@@ -143,7 +143,7 @@ while True:
 
             if player["role"] == "engineer":
 
-                direction = input("移動方向（n:上 s:下 w:左 e:右）：")
+                direction = input("移動方向（w:上 s:下 a:左 d:右）：")
 
                 success = move_engineer(player, direction, island)
 
