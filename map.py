@@ -1,10 +1,7 @@
 """
-map.py  ―  ①マップ・画面表示担当(tkinter版)
-
-【このファイルの役割】
-  ・4x4マップ(island)の作成
-  ・マップ・プレイヤー・財宝・脱出口をウィンドウに描画
-  ・財宝は4種類(色違い)で、1種類につき2か所ずつ
+・4x4マップ(island)の作成
+・マップ・プレイヤー・財宝・脱出口をウィンドウに描画
+・財宝は4種類(色違い)で、1種類につき2か所ずつ
 
 【共通ルール(全員で決めたもの)】
   ・位置は [行, 列] で管理する(左上が [0, 0])
@@ -35,10 +32,11 @@ map.py  ―  ①マップ・画面表示担当(tkinter版)
     ウィンドウを閉じるまで表示したままにできる。
 """
 
+# 機能をインポート
 import random
-import tkinter as tk
+import tkinter as tk # マップを別ウィンドウに表示するためのもの
 
-# ---------- 共通定数(他のファイルはここから import する) ----------
+# 共通定数
 NORMAL = 0    # 通常
 FLOODED = 1   # 水没
 SUNK = 2      # 沈没
@@ -47,7 +45,7 @@ SIZE = 4      # マップの大きさ (4x4)
 # 財宝の種類(名前で管理する)
 TREASURE_TYPES = ["earth", "wind", "fire", "ocean"]
 
-# ---------- 表示用の設定 ----------
+# 表示設定
 CELL = 120            # 1マスの大きさ(ピクセル)
 MARGIN = 30           # 外側の余白
 INFO_H = 110          # 下の説明欄の高さ
@@ -71,46 +69,53 @@ UNKNOWN_STYLE = ("財宝", "宝", "#bbbbbb", "#222222")   # 種類が分から�
 # tkinterのウィンドウ(最初の draw_map で作られる)
 _root = None
 _canvas = None
+_overlay_callback = None  # テロップが消えた後に実行する処理
 
 
-# ---------- データを作る関数 ----------
+# マップを作る関数
 def create_island():
-    """全マスが NORMAL の 4x4 マップを作って返す。"""
-    return [[NORMAL for _ in range(SIZE)] for _ in range(SIZE)]
+    return [[NORMAL for _ in range(SIZE)] for _ in range(SIZE)] # 通常のマスを4×4で並べる
 
-
+# 財宝を管理する関数
 def create_treasures(exit_pos=None):
-    """
-    財宝4種類を、それぞれ2か所ずつ(合計8か所)ランダムに配置して返す。
-    同じマスに2つ置くことはない。exit_pos を渡すと、そのマスは避ける。
-    ※配置は④の担当なので、自分で作る場合はこの関数を使わなくてもよい。
-    """
-    cells = [[r, c] for r in range(SIZE) for c in range(SIZE)]
-    if exit_pos is not None:
+    
+    cells = [[r, c] for r in range(SIZE) for c in range(SIZE)] # 4×4のマスを作る
+
+    if exit_pos is not None: # 脱出口（ヘリポート）の位置は省く
         cells = [p for p in cells if p != list(exit_pos)]
-    chosen = random.sample(cells, len(TREASURE_TYPES) * 2)
-    return {name: [chosen[i * 2], chosen[i * 2 + 1]]
+
+    chosen = random.sample(cells, len(TREASURE_TYPES) * 2) # 財宝を8か所をランダムに選ぶ
+
+    return {name: [chosen[i * 2], chosen[i * 2 + 1]] # 財宝の種類ごとに位置を保存
             for i, name in enumerate(TREASURE_TYPES)}
 
+'''
+例  "earth": [[0, 1], [2, 3]],
+    "wind": [[1, 0], [3, 2]],
+    "fire": [[0, 2], [2, 1]],
+    "ocean": [[1, 3], [3, 0]]
+'''
 
-# ---------- ウィンドウ管理 ----------
+'''ウィンドウ関連（３つ）'''
+# ウィンドウを作る関数
 def _ensure_window():
-    """ウィンドウがなければ作る。"""
-    global _root, _canvas
-    if _root is not None:
+    global _root, _canvas # 関数の外側にある_root と _canvas をこの関数で変更できるようにする
+
+    if _root is not None: # ウィンドウが既に作られていたら（None ではなかったら）関数を終了する
         return
-    _root = tk.Tk()
-    _root.title("Forbidden Island")
-    width = MARGIN * 2 + CELL * SIZE
-    height = MARGIN * 2 + CELL * SIZE + INFO_H
-    _canvas = tk.Canvas(_root, width=width, height=height, bg="#f4f1e8",
-                        highlightthickness=0)
-    _canvas.pack()
-    _root.protocol("WM_DELETE_WINDOW", close_window)
+    
+    _root = tk.Tk() # ウィンドウを作成
+    _root.title("Forbidden Island") # タイトルを表示
+    width = MARGIN * 2 + CELL * SIZE # 横幅 = 左右の余白×2 + マス4個分
+    height = MARGIN * 2 + CELL * SIZE + INFO_H # +説明欄分も加えておく
+    _canvas = tk.Canvas(_root, width=width, height=height, bg="#f4f1e8", highlightthickness=0) # マップを描くための場所を作る
+    # bg="#f4f1e8" ：背景色 / highlightthickness=0 ：外枠（外側の強調線）なし
+    _canvas.pack() # 作ったものをウィンドウの中に配置する
+    _root.protocol("WM_DELETE_WINDOW", close_window) # ウィンドウの✖ボタンが押されるとclose_windowが実行される
 
 
+# ウィンドウを閉じる関数
 def close_window():
-    """ウィンドウを閉じる。"""
     global _root, _canvas
     if _root is not None:
         try:
@@ -120,18 +125,19 @@ def close_window():
     _root = None
     _canvas = None
 
-
+# ウィンドウを表示し続ける関数
 def keep_open():
-    """ウィンドウを閉じるまで表示し続ける(ゲーム終了時に使う)。"""
     if _root is not None:
-        _root.mainloop()
+        _root.mainloop() # ウィンドウを閉じるまで表示し続ける(ゲーム終了時に使う)
 
 
-# ---------- 入力データの整理 ----------
+
+'''プレイヤー財宝情報関連'''
+# プレイヤーの位置情報を整理する関数
 def _player_positions(players):
     """
     players を [("engineer", (行, 列)), ("pilot", (行, 列))] にそろえる。
-    次のどの形でも受け付ける(結合時のズレ対策)。
+    以下のどの形でも受け付ける(結合時のズレ対策)。
       ・辞書        : {"engineer": [行, 列], "pilot": [行, 列]}
       ・位置リスト  : [[行, 列], [行, 列]]  (0番目=エンジニア, 1番目=パイロット)
       ・辞書リスト  : [{"name": ..., "role": "engineer", "position": [行, 列]}, ...]
@@ -183,7 +189,7 @@ def _treasure_positions(treasures):
     return result
 
 
-# ---------- 描画の部品 ----------
+# マップを描画する関数
 def _draw_cell(r, c, state):
     x = MARGIN + c * CELL
     y = MARGIN + r * CELL
@@ -193,9 +199,8 @@ def _draw_cell(r, c, state):
     color = STATE_TEXT_COLOR.get(state, "#000000")
     _canvas.create_text(x + 6, y + 6, anchor="nw", fill=color,
                         text=STATE_TEXT.get(state, "?"), font=(FONT, 11, "bold"))
-    # 表示上の座標は1始まりにする(内部の位置管理は0始まりのまま)
     _canvas.create_text(x + CELL - 6, y + 6, anchor="ne", fill=color,
-                        text=f"({r + 1},{c + 1})", font=(FONT, 8))
+                        text=f"({r},{c})", font=(FONT, 8))
 
 
 def _diamond(cx, cy, s, name, outline_width=2):
@@ -288,6 +293,72 @@ def show_map(island, players=None, treasures=None, exit_pos=None, message=None):
         close_window()
 
 
+
+# ---------- ターン開始時のテロップ ----------
+def show_turn_overlay(message, on_close=None):
+    global _overlay_callback
+
+    _ensure_window()
+
+    # テロップが消えた後の処理を保存
+    _overlay_callback = on_close
+
+    # テロップの背景を描く
+    width = MARGIN * 2 + CELL * SIZE
+
+    _canvas.create_rectangle(
+        35, 140, width - 35, 370,
+        fill="#15252d",
+        outline="#ffffff",
+        width=3,
+        stipple="gray50",
+        tags="turn_overlay"
+    )
+
+    # テロップの文字を描く
+    _canvas.create_text(
+        width // 2, 210,
+        text=message,
+        fill="#ffffff",
+        font=(FONT, 18, "bold"),
+        justify="center",
+        tags="turn_overlay"
+    )
+
+    # Enterキーを押す案内
+    _canvas.create_text(
+        width // 2, 320,
+        text="Enterキーを押してゲームを開始",
+        fill="#ffffff",
+        font=(FONT, 12),
+        tags="turn_overlay"
+    )
+
+    # Enterキーを受け付ける
+    _root.bind("<Return>", close_turn_overlay)
+
+
+# ---------- テロップを消す関数 ----------
+def close_turn_overlay(event=None):
+    global _overlay_callback
+
+    # テロップを消す
+    if _canvas is not None:
+        _canvas.delete("turn_overlay")
+
+    # Enterキーの設定を解除
+    if _root is not None:
+        _root.unbind("<Return>")
+
+    # テロップが消えた後の処理を実行
+    if _overlay_callback is not None:
+        callback = _overlay_callback
+        _overlay_callback = None
+        callback()
+
+    return "break"
+
+
 # ---------- 別名・互換用定義 ----------
 create_map = create_island
 draw_map = show_map
@@ -301,14 +372,23 @@ except ImportError:
 
 # ---------- 単体テスト(python map.py で実行すると動作確認できる) ----------
 if __name__ == "__main__":
+    from player import create_players
+    from treasure import create_treasures
+
+    # ゲームの初期設定
     island = create_island()
-    island[0][2] = FLOODED
-    island[1][1] = SUNK
-    island[3][0] = FLOODED
+    players = create_players()
+    exit_pos = [1, 2]
+    treasures = create_treasures(exit_pos, players)
 
-    exit_pos = [0, 0]
-    treasures = create_treasures(exit_pos)   # 4種類 x 2か所 = 8か所
-    players = {"engineer": [0, 0], "pilot": [3, 3]}
+    # マップを表示
+    draw_map(island, players, treasures, exit_pos)
 
-    draw_map(island, players, treasures, exit_pos, message="テスト表示")
+    # ターン開始時のテロップを表示
+    show_turn_overlay(
+        "エンジニアのターン\n\n"
+        "残りアクション：3\n"
+        "回収した財宝：0 / 4"
+    )
+
     keep_open()
