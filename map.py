@@ -193,8 +193,9 @@ def _draw_cell(r, c, state):
     color = STATE_TEXT_COLOR.get(state, "#000000")
     _canvas.create_text(x + 6, y + 6, anchor="nw", fill=color,
                         text=STATE_TEXT.get(state, "?"), font=(FONT, 11, "bold"))
+    # 表示上の座標は1始まりにする(内部の位置管理は0始まりのまま)
     _canvas.create_text(x + CELL - 6, y + 6, anchor="ne", fill=color,
-                        text=f"({r},{c})", font=(FONT, 8))
+                        text=f"({r + 1},{c + 1})", font=(FONT, 8))
 
 
 def _diamond(cx, cy, s, name, outline_width=2):
