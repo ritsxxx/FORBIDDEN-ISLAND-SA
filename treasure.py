@@ -45,15 +45,15 @@ def collect_treasure(player, treasures):
     position = player["position"]
 
     # 財宝があるか確認
-    for treature_name in treasures:
+    for treasure_name in treasures:
         if position in treasures[treasure_name]:
 
-        treasures[treasure_name].remove(position)
+           treasures[treasure_name].remove(position)
 
-        print(treasure_name + "の財宝を回収しました！")
-        if len(treasures[treasure_name]) == 0:
-            del treasures[treasure_name]
-        return True
+           print(treasure_name + "の財宝を回収しました！")
+           if len(treasures[treasure_name]) == 0:
+               del treasures[treasure_name]
+           return True
     
     print("このマスには財宝がありません")
     return False
