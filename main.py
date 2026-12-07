@@ -63,13 +63,15 @@ def check_game():
             return "lose"
 
     # 残っている財宝のマスが沈んだら敗北
-    for treasure in treasures: # 2つの財宝を1つずつ確認（for で繰り返し処理）
+    for treasure_name in treasures: # 2つの財宝を1つずつ確認（for で繰り返し処理）
 
-        row = treasure[0] # 財宝の位置（行・列番号）を取得
-        col = treasure[1]
+        for position in treasures[treasure_name]:
 
-        if island[row][col] == SUNK:
-            return "lose"
+            row = position[0] # 財宝の位置（行・列番号）を取得
+            col = position[1]
+
+            if island[row][col] == SUNK:
+                return "lose"
 
     '''勝利条件'''
     # 財宝をすべて集め、2人とも脱出口に到着したら勝利
