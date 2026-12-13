@@ -1,0 +1,786 @@
+
+'''
+# FORBIDDEN ISLAND
+# ゲーム全体の進行を管理するプログラム
+#
+# 【ゲームの流れ】
+# 1. ホーム画面を表示する
+# 2. 必要に応じてルール説明を表示する
+# 3. マップ、プレイヤー、財宝、カードを初期設定する
+# 4. プレイヤーが3回行動する
+# 5. 財宝・特殊カードを2枚引く
+# 6. 手札が5枚を超えた場合はカードを捨てる
+# 7. 水没カードを引いて島を水没させる
+# 8. 勝利または敗北するまで繰り返す
+'''
+
+import screen
+
+from data import create_map, SIZE, NORMAL, FLOODED, SUNK
+from player import create_players, move_engineer, move_pilot, start_turn
+from flood import flood_island, repair_tile
+from treasure import create_treasures, collect_treasure
+from rules import check_game
+from card import (
+    create_treasure_deck,
+    draw_treasure_card,
+    add_card,
+    discard_card,
+    create_flood_deck,
+    get_flood_card_count
+)
+
+
+# ========================================
+# ホーム画面とルール画面
+# ========================================
+
+screen_result = screen.show_home()
+
+while screen_result == "rules" or screen_result == "home":
+
+    if screen_result == "rules":
+        screen_result = screen.show_rules()
+
+    elif screen_result == "home":
+        screen_result = screen.show_home()
+
+
+# ========================================
+# ゲーム内容
+# ========================================
+
+if screen_result == "start":
+
+    # ゲームの初期設定
+    island = create_map()
+    players = create_players()
+
+    exit_position = [1, 2]
+
+    treasures = create_treasures(
+        exit_position, players
+    )
+
+    # 財宝・特殊カードの山札と捨て札を作成
+    treasure_deck = create_treasure_deck()
+    treasure_discard = []
+
+    # 水没カードの山札と捨て札を作成
+    flood_deck = create_flood_deck()
+    flood_discard = []
+
+    # それぞれのプレイヤーに最初のカードを2枚配る
+    for player in players:
+
+        for i in range(2):
+
+            card = draw_treasure_card(
+                treasure_deck, treasure_discard
+            )
+
+            if card is not None:
+                add_card(player, card)
+
+    # ターンの初期設定
+    turn = 0
+    turn_count = 1
+    actions = 0
+
+    # 現在の修復行動で修復したマスの数
+    repairs = 0
+
+    mode = "move"
+
+    message = "ゲーム開始！"
+
+    # 交換するカードの番号を保存する
+    trade_card_index = None
+
+    # 使用する特殊カードの番号を保存する
+    special_card_index = None
+
+    # ヘリコプターで移動するプレイヤーを保存する
+    special_targets = []
+
+    running = True
+    result = "continue"
+
+    start_turn(players[turn])
+
+    # ゲーム開始イベントを表示する
+    event_result = screen.show_event(
+        "GAME START",
+        "財宝を4種類集め、2人で出口に集まり、ヘリコプターカードを持って脱出しよう！"
+    )
+
+    if event_result == "quit":
+        running = False
+
+    # ========================================
+    # ゲームの繰り返し
+    # ========================================
+
+    while running:
+
+        player = players[turn]
+
+        # ====================================
+        # 3アクション行う
+        # ====================================
+
+        while actions < 3:
+
+            # 画面を表示
+            screen.draw_screen(
+                island, players, treasures, exit_position,
+                turn, actions, repairs, message, mode
+            )
+
+            # 操作を受け取る
+            command, row, col = screen.get_action(
+                player, mode, players, turn
+            )
+
+            if command == "quit":
+                running = False
+                break
+
+            success = False
+            movement_action = False
+
+            # ====================================
+            # ルール画面を開く
+            # ====================================
+
+            if command == "show_rules":
+
+                # ゲーム中のルール画面を表示する
+                rule_result = screen.show_rules(from_game=True)
+
+                if rule_result == "quit":
+                    running = False
+                    break
+
+                # ゲームに戻った場合は、同じ状態から再開する
+                continue
+
+            # ====================================
+            # エンジニアの移動
+            # ====================================
+
+            if command == "move_engineer":
+
+                success = move_engineer(
+                    player, row, island
+                )
+
+                movement_action = True
+
+                if success:
+                    message = "エンジニアが移動しました"
+
+            # ====================================
+            # パイロットの移動
+            # ====================================
+
+            elif command == "move_pilot":
+
+                success = move_pilot(
+                    player, row, col, island
+                )
+
+                movement_action = True
+
+                if success:
+                    message = "パイロットが移動しました"
+
+            # ====================================
+            # 修復モード
+            # ====================================
+
+            elif command == "repair_mode":
+
+                mode = "repair"
+                repairs = 0
+
+                if player["role"] == "engineer":
+                    message = "この行動で最大2マス修復できます"
+
+                else:
+                    message = "修復するマスを左クリックしてください"
+
+            # ====================================
+            # 修復モードを解除する
+            # ====================================
+
+            elif command == "cancel_repair":
+
+                if player["role"] == "engineer" and repairs > 0:
+                    success = True
+
+                mode = "move"
+                repairs = 0
+
+                message = "修復モードを解除しました"
+
+            # ====================================
+            # マスを修復する
+            # ====================================
+
+            elif command == "repair":
+
+                if 0 <= row < SIZE and 0 <= col < SIZE:
+
+                    if player["role"] == "engineer":
+
+                        if repairs < 2:
+
+                            success = repair_tile(
+                                player, row, col, island
+                            )
+
+                            if success:
+
+                                repairs += 1
+
+                                message = "マスを修復しました"
+
+                                if repairs >= 2:
+
+                                    mode = "move"
+                                    success = True
+
+                                    message = "2マス修復しました"
+
+                                else:
+
+                                    success = False
+
+                            else:
+
+                                message = "そのマスは修復できません"
+
+                        else:
+
+                            message = "この行動では2マスまで修復できます"
+
+                    else:
+
+                        success = repair_tile(
+                            player, row, col, island
+                        )
+
+                        if success:
+                            message = "マスを修復しました"
+
+                        else:
+                            message = "そのマスは修復できません"
+
+                        mode = "move"
+
+                else:
+
+                    message = "マップの範囲外です"
+
+            # ====================================
+            # 財宝を回収する
+            # ====================================
+
+            elif command == "collect":
+
+                success = collect_treasure(
+                    player, treasures, treasure_discard
+                )
+
+                if success:
+                    message = "財宝を回収しました"
+
+                else:
+                    message = "財宝カード4枚と対応するマスが必要です"
+
+            # ====================================
+            # カード交換を開始する
+            # ====================================
+
+            elif command == "trade_mode":
+
+                partner = players[(turn + 1) % 2]
+
+                if player["position"] == partner["position"]:
+
+                    if len(player["hand"]) > 0 and len(partner["hand"]) > 0:
+
+                        mode = "trade_give"
+                        message = "渡すカードを選んでください"
+
+                    else:
+
+                        message = "お互いにカードを1枚以上持っている必要があります"
+
+                else:
+
+                    message = "同じマスにいるときだけカード交換できます"
+
+            # ====================================
+            # 自分が渡すカードを選択する
+            # ====================================
+
+            elif command == "select_card" and mode == "trade_give":
+
+                if 0 <= row < len(player["hand"]):
+
+                    trade_card_index = row
+                    mode = "trade_receive"
+
+                    message = "相手から受け取るカードを選んでください"
+
+                else:
+
+                    message = "その番号のカードはありません"
+
+            # ====================================
+            # 相手から受け取るカードを選択する
+            # ====================================
+
+            elif command == "select_card" and mode == "trade_receive":
+
+                partner = players[(turn + 1) % 2]
+
+                if 0 <= row < len(partner["hand"]):
+
+                    my_card = player["hand"].pop(trade_card_index)
+                    partner_card = partner["hand"].pop(row)
+
+                    add_card(player, partner_card)
+                    add_card(partner, my_card)
+
+                    success = True
+                    message = "カードを1枚ずつ交換しました"
+
+                    mode = "move"
+                    trade_card_index = None
+
+                else:
+
+                    message = "その番号のカードはありません"
+
+            # ====================================
+            # カード交換をキャンセルする
+            # ====================================
+
+            elif command == "cancel_trade":
+
+                mode = "move"
+                trade_card_index = None
+
+                message = "カード交換をキャンセルしました"
+
+            # ====================================
+            # 特殊カードを使う
+            # ====================================
+
+            elif command == "special_mode":
+
+                special_cards = []
+
+                for i, card in enumerate(player["hand"]):
+
+                    if card.get("name") in (
+                            "helicopter", "sandbags"):
+
+                        special_cards.append(i)
+
+                if len(special_cards) > 0:
+
+                    mode = "special_select"
+                    message = "使用する特殊カードを選んでください"
+
+                else:
+
+                    message = "使用できる特殊カードがありません"
+
+            # ====================================
+            # 使用する特殊カードを選択する
+            # ====================================
+
+            elif command == "select_card" and mode == "special_select":
+
+                if 0 <= row < len(player["hand"]):
+
+                    card = player["hand"][row]
+
+                    special_card_index = row
+
+                    if card.get("name") == "helicopter":
+
+                        mode = "helicopter_target"
+                        message = "移動するプレイヤーを選んでください"
+
+                    elif card.get("name") == "sandbags":
+
+                        mode = "sandbags_repair"
+                        message = "修復する水没マスを選んでください"
+
+                    else:
+
+                        special_card_index = None
+                        mode = "move"
+
+                        message = "特殊カードではありません"
+
+                else:
+
+                    message = "そのカードは選択できません"
+
+            # ====================================
+            # ヘリコプターで移動するプレイヤーを選ぶ
+            # ====================================
+
+            elif command == "helicopter_targets":
+
+                if row == 1:
+                    special_targets = [turn]
+
+                elif row == 2:
+                    special_targets = [(turn + 1) % 2]
+
+                elif row == 3:
+                    special_targets = [0, 1]
+
+                mode = "helicopter_move"
+
+                message = "移動先のマスを左クリックしてください"
+
+            # ====================================
+            # ヘリコプターで移動する
+            # ====================================
+
+            elif command == "helicopter_move":
+
+                if 0 <= row < SIZE and 0 <= col < SIZE:
+
+                    if island[row][col] != SUNK:
+
+                        for target_index in special_targets:
+
+                            players[target_index]["position"] = [
+                                row, col
+                            ]
+
+                        used_card = player["hand"][special_card_index]
+
+                        discard_card(
+                            player, used_card, treasure_discard
+                        )
+
+                        message = "ヘリコプターで移動しました"
+
+                        special_card_index = None
+                        special_targets = []
+                        mode = "move"
+
+                        result = check_game(
+                            island, players, treasures, exit_position
+                        )
+
+                    else:
+
+                        message = "沈没したマスには移動できません"
+
+                else:
+
+                    message = "マップの範囲外です"
+
+            # ====================================
+            # サンドバッグでマスを修復する
+            # ====================================
+
+            elif command == "sandbags_repair":
+
+                if 0 <= row < SIZE and 0 <= col < SIZE:
+
+                    if island[row][col] == FLOODED:
+
+                        island[row][col] = NORMAL
+
+                        used_card = player["hand"][special_card_index]
+
+                        discard_card(
+                            player, used_card, treasure_discard
+                        )
+
+                        message = "サンドバッグでマスを修復しました"
+
+                        special_card_index = None
+                        mode = "move"
+
+                        result = check_game(
+                            island, players, treasures, exit_position
+                        )
+
+                    else:
+
+                        message = "水没しているマスを選んでください"
+
+                else:
+
+                    message = "マップの範囲外です"
+
+            # ====================================
+            # 特殊カードの使用をキャンセルする
+            # ====================================
+
+            elif command == "cancel_special":
+
+                mode = "move"
+
+                special_card_index = None
+                special_targets = []
+
+                message = "特殊カードの使用をキャンセルしました"
+
+            # ====================================
+            # 行動が成功した場合の処理
+            # ====================================
+
+            if success:
+
+                actions += 1
+
+                if not movement_action:
+                    player["actions"] -= 1
+
+                message = message + "（残り" + str(3 - actions) + "回）"
+
+                result = check_game(
+                    island, players, treasures, exit_position
+                )
+
+                if result == "win":
+
+                    message = "おめでとう！ゲームクリア！"
+                    break
+
+                elif result == "lose":
+
+                    message = "ゲームオーバー！"
+                    break
+
+                # 財宝を回収したときのイベント画面
+                if command == "collect":
+
+                    event_result = screen.show_event(
+                        "TREASURE GET",
+                        "財宝を回収しました！"
+                    )
+
+                    if event_result == "quit":
+                        running = False
+                        break
+
+            # 特殊カード使用後の勝敗も確認する
+            if result == "win" or result == "lose":
+
+                if result == "win":
+                    message = "おめでとう！ゲームクリア！"
+
+                elif result == "lose":
+                    message = "ゲームオーバー！"
+
+                break
+
+        # ====================================
+        # ゲーム終了の確認
+        # ====================================
+
+        if not running:
+            break
+
+        if result == "win" or result == "lose":
+            break
+
+        # ====================================
+        # ターン終了時の処理
+        # ====================================
+
+        if actions == 3:
+
+            for i in range(2):
+
+                card = draw_treasure_card(
+                    treasure_deck, treasure_discard
+                )
+
+                if card is not None:
+
+                    add_card(player, card)
+
+                else:
+
+                    pass
+
+            # 手札が5枚を超えた場合はカードを捨てる
+            while len(player["hand"]) > 5:
+
+                mode = "discard"
+
+                message = "手札が5枚を超えています。捨てるカードを選んでください"
+
+                screen.draw_screen(
+                    island, players, treasures, exit_position,
+                    turn, actions, repairs, message, mode
+                )
+
+                command, row, col = screen.get_action(
+                    player, mode, players, turn
+                )
+
+                if command == "quit":
+
+                    running = False
+                    break
+
+                # ルール画面を開いた場合
+                if command == "show_rules":
+
+                    rule_result = screen.show_rules(from_game=True)
+
+                    if rule_result == "quit":
+                        running = False
+                        break
+
+                    continue
+
+                if command == "select_card":
+
+                    if 0 <= row < len(player["hand"]):
+
+                        card = player["hand"][row]
+
+                        discard_card(
+                            player, card, treasure_discard
+                        )
+
+                        message = "カードを1枚捨てました"
+
+            if not running:
+                break
+
+            mode = "move"
+
+            # カードを引いた後にも勝利条件を確認する
+            result = check_game(
+                island, players, treasures, exit_position
+            )
+
+            if result == "win":
+
+                message = "おめでとう！ゲームクリア！"
+                break
+
+            # ====================================
+            # 水没カードを引く
+            # ====================================
+
+            drawn_this_turn = []
+
+            flood_card_count = get_flood_card_count(turn_count)
+
+            # 水没カードを引く枚数が増えたとき
+            if turn_count > 1:
+
+                previous_flood_card_count = get_flood_card_count(
+                    turn_count - 1
+                )
+
+                if flood_card_count > previous_flood_card_count:
+
+                    event_result = screen.show_event(
+                        "WATER LEVEL RISING!",
+                        "島の水位が上昇し、水没の速度が速くなりました！"
+                    )
+
+                    if event_result == "quit":
+                        running = False
+                        break
+
+            for i in range(flood_card_count):
+
+                position = flood_island(
+                    island,
+                    flood_deck,
+                    flood_discard,
+                    drawn_this_turn
+                )
+
+                if position is None:
+                    break
+
+                result = check_game(
+                    island, players, treasures, exit_position
+                )
+
+                if result == "win":
+
+                    message = "おめでとう！ゲームクリア！"
+                    break
+
+                elif result == "lose":
+
+                    message = "ゲームオーバー！"
+                    break
+
+            if result == "win" or result == "lose":
+                break
+
+            message = "カードを引き、島の水没処理を行いました"
+
+            # ====================================
+            # 次のプレイヤーへ交代
+            # ====================================
+
+            turn = (turn + 1) % 2
+
+            player = players[turn]
+
+            turn_count += 1
+
+            start_turn(player)
+
+            actions = 0
+            repairs = 0
+            mode = "move"
+
+            trade_card_index = None
+            special_card_index = None
+            special_targets = []
+
+            message = player["name"] + "のターンです"
+
+    # ========================================
+    # ゲーム終了時の処理
+    # ========================================
+
+    if running:
+
+        if result == "win":
+
+            screen.show_event(
+                "GAME CLEAR!",
+                "おめでとう！2人で島から脱出しました！"
+            )
+
+        elif result == "lose":
+
+            screen.show_event(
+                "GAME OVER",
+                "残念！島から脱出できませんでした。"
+            )
+
+
+# ========================================
+# Pygameを終了する
+# ========================================
+
+screen.close_screen()
